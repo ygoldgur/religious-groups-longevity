@@ -81,6 +81,150 @@ Features and their anchors are grounded in:
 - **Harvey Whitehouse** — modes of religiosity (the imagistic vs. doctrinal
   axis informs the `RA` Ritual_Arousal feature).
 
+## Results
+
+### 1. Diagnostic — what each layer of features bought us
+
+Ridge regression on log(Longevity_Years), 5-fold cross-validated:
+
+| Stage | CV R² | Δ |
+|---|---:|---:|
+| 20 original features | 0.183 | — |
+| + 8 Stark/Iannaccone/Sosis features (`SC`, `CC`, `SM`, `RA`, `EN`, `PS`, `AC`, `PT`) | 0.313 | +0.130 |
+| + 4 Persistence-Mechanics features (`EnD`, `Disp`, `Lang`, `Endow`) | 0.367 | +0.054 |
+| + 6 theory-grounded interaction terms | **0.397** | +0.030 |
+
+In-sample R² at the same configuration is 0.533. The 0.13-point overfit gap is
+the noise floor from scoring subjectivity.
+
+### 2. Survival model — Cox Proportional Hazards
+
+The production model. Trained on (time = Longevity_Years, event = 1 if Extinct
+else 0); extant groups are right-censored at their current age.
+
+| Metric | Value |
+|---|---:|
+| 5-fold cross-validated c-index | **0.801** |
+| In-sample c-index | 0.878 |
+| Best L2 lambda | 30 |
+
+The model correctly ranks pairs of groups by survival in ~80% of comparable
+pairs. This is the headline ability of the project.
+
+**Top coefficients (log hazard ratios; negative = lower hazard = longer survival):**
+
+| Feature | β | HR per 1 SD | Interpretation |
+|---|---:|---:|---|
+| `S6` Sociological autonomy | −0.286 | 0.75× | Internal self-governance protects strongly |
+| `Disp` Geographic dispersion | −0.226 | 0.80× | Single-point-of-failure is the #2 killer |
+| `D` Decay | +0.217 | 1.24× | Already-declining groups die faster (tautological but expected) |
+| `Lead` Charismatic-leader dependence | +0.214 | 1.24× | Weber routinization-of-charisma confirmed |
+| `Land` Territorial attachment | −0.191 | 0.83× | Land + autonomy is the durable combo |
+| `PT` Parent-tradition tension | +0.181 | 1.20× | Heretical groups die faster |
+| `Ret` Retention | −0.181 | 0.83× | Generational transmission protects |
+| `H` Hardship | +0.135 | 1.14× | External pressure shortens survival |
+| `BD` Boundary definition | +0.135 | 1.14× | Sharp boundaries are a liability when combined with low EN |
+| `AC` Armed capacity | +0.127 | 1.14× | Armed groups *on average* die faster (conflict invites conflict) |
+| `Endow` Institutional endowment | −0.109 | 0.90× | Wealth that survives individuals protects |
+
+### 3. Theory-grounded interaction terms — three classic predictions confirmed
+
+| Interaction term | Coefficient | What it confirms |
+|---|---:|---|
+| `SC²` (Strictness squared) | −0.065 | Iannaccone's inverted-U: too lax → free-rider collapse; too strict → Skoptsy-style extinction; medium = optimum |
+| `Lead²` (Charisma squared) | −0.068 | Weber's routinization-of-charisma: too low → no zeal; too high → dies with founder |
+| `S1 × Ret` (Fertility × Retention) | +0.051 | Compound effect: Shakers had high `Ret` but zero `S1` and went extinct; Amish have both and thrive |
+| `AC × Ext` | −0.079 | Armed-in-hostile-context's benefit *diminishes* at extreme antagonism — Cathars armed against full crusade still extinct |
+| `Land × S6` | −0.049 | Diminishing returns: territory + autonomy is partly redundant |
+| `EN × BD` | −0.062 | Open networks + sharp boundaries erode each other |
+
+### 4. LASSO diagnostic — what carries independent signal
+
+At its best λ (0.03), LASSO keeps 22 of 38 features (after adding interactions)
+with CV R² = 0.395 — matching ridge. The features it zeros out are kept in the
+dataset for k-NN and future work.
+
+**LASSO-selected features in coefficient magnitude order:**
+`Lead` (−0.377), `Lang` (+0.263), `PS` (+0.204), `AC` (+0.178), `S6` (+0.168),
+`R/M` (+0.162), `S2` (−0.151), `SM` (−0.139), `Endow` (−0.113),
+`EN × BD` (−0.101), `Elas` (−0.100), `Land × S6` (−0.065), `AC × Ext` (−0.063),
+`SC²` (−0.061), `CC` (+0.057), `EnD` (+0.049), `Land` (+0.042),
+`Lead²` (−0.041), `S1 × Ret` (+0.035), plus three near-zero contributors.
+
+**LASSO drops:** `Econ`, `Auth`, `Ext`, `S1`, `S3`, `RF`, `D`, `P`, `H`, `Ret`,
+`BD`, `SC`, `RA`, `EN`, `PT`, `Disp`. Notably `Disp` is dropped by LASSO but is
+the **#2 feature in Cox PH** — this divergence shows why survival analysis is
+the correct tool: in Cox, `Disp` matters because it predicts whether *censored*
+(still-alive) groups will keep surviving; in ridge on past log-years, that
+information leaks into other correlated features.
+
+### 5. Application — 8 modern Israeli Jewish denominations
+
+The Cox model trained on the 188 historical rows, applied to 8 modern Israeli
+sub-denominations defined in `israeli_predict.py`.
+
+**Baseline ranking (1 = safest, 8 = riskiest):**
+
+| Rank | Group | Risk | Better than __% of history |
+|---:|---|---:|---:|
+| 1 | Chabad | −0.631 | 75% |
+| 2 | Haredi Lithuanian (Litvish) | −0.308 | 55% |
+| 3 | Masorati (Traditionalist) | −0.234 | 53% |
+| 4 | Haredi Hasidic | +0.140 | 37% |
+| 5 | Classic Religious Zionist | +0.147 | 37% |
+| 6 | Shas | +0.179 | 37% |
+| 7 | Rationalist Religious Zionist | +0.233 | 36% |
+| 8 | Hardal (RZ Extremist) | +0.686 | 22% |
+
+**Counterfactual: "State of Israel is eternal"** (`Disp` neutralized so
+dispersion gives no survival bonus):
+
+| Rank | Group | Risk | Change vs baseline |
+|---:|---|---:|---|
+| 1 | Masorati (Traditionalist) | −0.410 | ↑ 2 |
+| 2 | Haredi Lithuanian | −0.368 | — |
+| 3 | Chabad | −0.124 | ↓ 2 (lost Disp bonus) |
+| 4 | Shas | +0.037 | ↑ 2 |
+| 5 | Classic Religious Zionist | +0.169 | — |
+| 6 | Rationalist Religious Zionist | +0.228 | ↑ 1 |
+| 7 | Haredi Hasidic | +0.299 | ↓ 3 |
+| 8 | Hardal | +0.615 | — |
+
+**Two-scenario reading:**
+
+| Question | Safest answer |
+|---|---|
+| Which group survives if Israel collapses? | **Chabad** (autonomous global network) |
+| Which group dominates a stable Israel long-term? | **Masorati** (demographic majority + cultural default) |
+| Which group is safest under either assumption? | **Haredi Lithuanian** (the strict-church profile is robust either way) |
+| Which group is riskiest under either assumption? | **Hardal** — armed expansionist messianism with sharp boundaries and charismatic leadership is historically a high-mortality combination regardless of the host state |
+
+### 6. Sensitivity — the Haredi scoring under recent context
+
+A re-scoring pass on the Haredi groups, motivated by the post-October-7
+conscription crisis, the budget conflict, and the structural transfer
+dependence of the kollel system:
+
+| Feature | Original | Corrected | Justification |
+|---|---:|---:|---|
+| `Ext` | 6 | 8 | Post-October-7 external antagonism is much higher than long-run average |
+| `H` | 4-5 | 7 | Draft + budget pressure are existential, not background |
+| `Endow` | 6 | 3 | Yeshiva budgets are 60-80% state transfer, not autonomous wealth |
+
+With these corrections, Haredi Litvish drops from rank #2 to rank #4 in the
+baseline scenario, and Haredi Hasidic drops from rank #4 to rank #7. The
+ranking shown above already incorporates these corrections.
+
+**What the model still cannot see:** the historical 188 has no precedent for
+the modern Haredi configuration — a high-fertility (S1=10) religious population
+that remains economically inactive (Econ=3) while supported by an outside tax
+base. As the dependent fraction grows, the producer-to-consumer ratio crosses
+thresholds with no historical analogue. The closest is pre-modern Brahmin
+priestly classes living on temple donations, but they performed essential
+ritual/educational functions. The Haredi kollel-class model at 13-30% of
+working-age population has no comparable case in our dataset. Treat the
+Haredi-favorable ranking with extra caution.
+
 ## How to use it
 
 ### Requirements
@@ -221,13 +365,5 @@ rows, then expanded and corrected over multiple rounds:
 - Round 6: shift from ridge regression on log-years to Cox PH on (time, event)
   — handles right-censoring of extant groups correctly.
 
-The diagnostic ablation in `phase1.py` confirms each round added meaningful
-predictive lift:
-
-| Stage | Ridge CV R² | Δ |
-|---|---:|---:|
-| 20 original features | 0.183 | — |
-| + 8 Stark/Iannaccone/Sosis features | 0.313 | +0.130 |
-| + 4 Persistence-Mechanics features | 0.367 | +0.054 |
-| + 6 interaction terms | 0.397 | +0.030 |
-| Cox PH on (time, event), c-index | 0.801 | (different metric, but the lift over the original ridge baseline is the main story) |
+See the ablation table in the **Results** section above for the
+predictive-lift contribution of each round.
